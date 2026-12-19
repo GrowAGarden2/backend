@@ -1,13 +1,3 @@
-declare const WithdrawalStatus: {
-    readonly PENDING: "PENDING";
-    readonly APPROVED: "APPROVED";
-    readonly REJECTED: "REJECTED";
-    readonly PAID: "PAID";
-    readonly FAILED: "FAILED";
-    readonly CANCELLED: "CANCELLED";
-    readonly REQUIRES_RECONCILIATION: "REQUIRES_RECONCILIATION";
-};
-type WithdrawalStatus = typeof WithdrawalStatus[keyof typeof WithdrawalStatus];
 export interface WithdrawalRequest {
     player: {
         userId: string;
@@ -83,11 +73,43 @@ export declare const withdrawalService: {
         rejectedAt: Date | null;
         paidAt: Date | null;
     } | null>;
-    approveWithdrawal(withdrawalId: string, operatorId: string): Promise<WithdrawalResponse>;
-    rejectWithdrawal(withdrawalId: string, operatorId: string, reason?: string): Promise<WithdrawalResponse>;
-    markWithdrawalPaid(withdrawalId: string, operatorId: string, reference: string): Promise<WithdrawalResponse>;
-    markWithdrawalFailed(withdrawalId: string, operatorId: string, errorMessage: string): Promise<WithdrawalResponse>;
-    getPendingWithdrawals(page?: number, limit?: number, status?: WithdrawalStatus): Promise<{
+    approveWithdrawal(withdrawalId: string, operatorId: string): Promise<{
+        ok: boolean;
+        error: string;
+        withdrawalId?: undefined;
+    } | {
+        ok: boolean;
+        withdrawalId: string;
+        error?: undefined;
+    }>;
+    rejectWithdrawal(withdrawalId: string, operatorId: string, reason: string): Promise<{
+        ok: boolean;
+        error: string;
+        withdrawalId?: undefined;
+    } | {
+        ok: boolean;
+        withdrawalId: string;
+        error?: undefined;
+    }>;
+    markWithdrawalPaid(withdrawalId: string, operatorId: string, reference: string): Promise<{
+        ok: boolean;
+        error: string;
+        withdrawalId?: undefined;
+    } | {
+        ok: boolean;
+        withdrawalId: string;
+        error?: undefined;
+    }>;
+    markWithdrawalFailed(withdrawalId: string, operatorId: string, errorMessage: string): Promise<{
+        ok: boolean;
+        error: string;
+        withdrawalId?: undefined;
+    } | {
+        ok: boolean;
+        withdrawalId: string;
+        error?: undefined;
+    }>;
+    getPendingWithdrawals(page?: number, limit?: number, status?: string): Promise<{
         withdrawals: {
             id: string;
             idempotencyKey: string;
@@ -145,7 +167,6 @@ export declare const withdrawalService: {
         entityType: string;
         entityId: string;
     }[]>;
-    exportAuditLogs(format?: "json" | "csv", days?: number): Promise<string>;
+    exportAuditLogs(format?: string, days?: number): Promise<string>;
 };
-export {};
 //# sourceMappingURL=withdrawal.service.d.ts.map
