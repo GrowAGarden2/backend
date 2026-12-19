@@ -28,6 +28,14 @@ app.use((req, res, next) => {
     console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
     next();
 });
+// Test route to verify mounting
+app.get('/api/v1/test', (req, res) => {
+    res.json({ ok: true, message: 'Test route works' });
+});
+// Health endpoint
+app.get('/health', (req, res) => {
+    res.json({ ok: true, timestamp: new Date().toISOString() });
+});
 // Routes
 app.use('/api/v1/auth', auth_routes_1.default);
 app.use('/api/v1', withdrawal_routes_1.default);
