@@ -30,36 +30,86 @@ exports.withdrawalService = {
         if (existing) {
             return { ok: true, withdrawalId: existing.id };
         }
+        // Ensure player wallet exists (create if missing)
+        let wallet = await prisma.playerWallet.findUnique({
+            where: { robloxUserId: request.player.userId },
+        });
+        if (!wallet) {
+            wallet = await prisma.playerWallet.create({
+                data: {
+                    robloxUserId: request.player.userId,
+                    robloxUsername: request.player.username,
+                    robloxDisplayName: request.player.displayName,
+                    availableCredits: 0,
+                    pendingWithdrawal: 0,
+                    lifetimeEarned: 0,
+                    lifetimeWithdrawn: 0,
+                    eligiblePlaytime: 0,
+                },
+            });
+        }
+        // Check available credits
+        if (wallet.availableCredits < request.amountCredits) {
+            return { ok: false, error: 'Insufficient credits' };
+        }
         // Calculate Robux amount
         const amountRobux = Math.floor(request.amountCredits / config.creditsToRobuxRate);
-        // Create withdrawal record
-        const withdrawal = await prisma.withdrawal.create({
-            data: {
-                robloxUserId: request.player.userId,
-                username: request.player.username,
-                amountCredits: request.amountCredits,
-                amountRobux,
-                status: WithdrawalStatus.PENDING,
-                idempotencyKey: request.idempotencyKey,
-                metadata: request.metadata ? JSON.stringify(request.metadata) : null,
-            },
-        });
-        // Audit log
-        await prisma.auditLog.create({
-            data: {
-                action: 'CREATE_WITHDRAWAL',
-                entityType: 'withdrawal',
-                entityId: withdrawal.id,
-                userId: 'system',
-                newValue: JSON.stringify({
-                    robloxUserId: withdrawal.robloxUserId,
-                    amountCredits: withdrawal.amountCredits,
-                    amountRobux: withdrawal.amountRobux,
-                    status: withdrawal.status,
-                }),
-            },
-        });
-        return { ok: true, withdrawalId: withdrawal.id };
+        // Create withdrawal record and update wallet in transaction
+        try {
+            const result = await prisma.$transaction(async (tx) => {
+                // Re-check wallet in transaction
+                const currentWallet = await tx.playerWallet.findUnique({
+                    where: { robloxUserId: request.player.userId },
+                });
+                if (!currentWallet || currentWallet.availableCredits < request.amountCredits) {
+                    throw new Error('Insufficient credits');
+                }
+                // Update wallet: move credits from available to pending
+                await tx.playerWallet.update({
+                    where: { robloxUserId: request.player.userId },
+                    data: {
+                        availableCredits: { decrement: request.amountCredits },
+                        pendingWithdrawal: { increment: request.amountCredits },
+                    },
+                });
+                // Create withdrawal record
+                const withdrawal = await tx.withdrawal.create({
+                    data: {
+                        robloxUserId: request.player.userId,
+                        username: request.player.username,
+                        amountCredits: request.amountCredits,
+                        amountRobux,
+                        status: WithdrawalStatus.PENDING,
+                        idempotencyKey: request.idempotencyKey,
+                        metadata: request.metadata ? JSON.stringify(request.metadata) : null,
+                    },
+                });
+                // Audit log
+                await tx.auditLog.create({
+                    data: {
+                        action: 'CREATE_WITHDRAWAL',
+                        entityType: 'withdrawal',
+                        entityId: withdrawal.id,
+                        userId: 'system',
+                        newValue: JSON.stringify({
+                            robloxUserId: withdrawal.robloxUserId,
+                            amountCredits: withdrawal.amountCredits,
+                            amountRobux: withdrawal.amountRobux,
+                            status: withdrawal.status,
+                        }),
+                    },
+                });
+                return withdrawal;
+            });
+            return { ok: true, withdrawalId: result.id };
+        }
+        catch (error) {
+            if (error instanceof Error && error.message === 'Insufficient credits') {
+                return { ok: false, error: 'Insufficient credits' };
+            }
+            console.error('Create withdrawal error:', error);
+            return { ok: false, error: 'Internal server error' };
+        }
     },
     async getWithdrawalById(id) {
         return prisma.withdrawal.findUnique({ where: { id } });
@@ -123,6 +173,11 @@ exports.withdrawalService = {
             where: { id: withdrawalId },
             data: { status: WithdrawalStatus.REJECTED, rejectedAt: new Date(), processedById: operatorId, metadata: JSON.stringify({ ...(withdrawal.metadata ? JSON.parse(withdrawal.metadata) : {}), rejectionReason: reason }) },
         });
+        // Return credits to available
+        await prisma.playerWallet.update({
+            where: { robloxUserId: withdrawal.robloxUserId },
+            data: { availableCredits: { increment: withdrawal.amountCredits }, pendingWithdrawal: { decrement: withdrawal.amountCredits } },
+        });
         await prisma.auditLog.create({
             data: {
                 action: 'REJECT_WITHDRAWAL',
@@ -183,6 +238,11 @@ exports.withdrawalService = {
         const updated = await prisma.withdrawal.update({
             where: { id: withdrawalId },
             data: { status: WithdrawalStatus.FAILED, failedAt: new Date(), processedById: operatorId, metadata: JSON.stringify({ ...(withdrawal.metadata ? JSON.parse(withdrawal.metadata) : {}), failureReason: errorMessage }) },
+        });
+        // Return credits to available
+        await prisma.playerWallet.update({
+            where: { robloxUserId: withdrawal.robloxUserId },
+            data: { availableCredits: { increment: withdrawal.amountCredits }, pendingWithdrawal: { decrement: withdrawal.amountCredits } },
         });
         await prisma.auditLog.create({
             data: {
