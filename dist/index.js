@@ -64,4 +64,5 @@ app.listen(PORT, () => {
     console.log(`[Server] Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 exports.default = app;
+// Force rebuild
 //# sourceMappingURL=index.js.map
