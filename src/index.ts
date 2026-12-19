@@ -28,14 +28,14 @@ app.use((req, res, next) => {
   next();
 });
 
-// Test route to verify mounting
+// Test route with unique marker
 app.get('/api/v1/test', (req, res) => {
-  res.json({ ok: true, message: 'Test route works' });
+  res.json({ ok: true, message: 'Test route works - DEPLOY_MARKER_20261219' });
 });
 
-// Health endpoint
+// Health endpoint with unique marker
 app.get('/health', (req, res) => {
-  res.json({ ok: true, timestamp: new Date().toISOString() });
+  res.json({ ok: true, timestamp: new Date().toISOString(), marker: 'DEPLOY_MARKER_20261219' });
 });
 
 // Routes
@@ -49,12 +49,13 @@ app.get('/', (req, res) => {
     version: '1.0.0',
     status: 'running',
     timestamp: new Date().toISOString(),
+    marker: 'DEPLOY_MARKER_20261219'
   });
 });
 
 // 404 handler
 app.use((req, res) => {
-  res.status(404).json({ error: 'Not found' });
+  res.status(404).json({ error: 'Not found', marker: 'DEPLOY_MARKER_20261219' });
 });
 
 // Error handler
